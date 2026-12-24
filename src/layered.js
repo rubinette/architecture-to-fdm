@@ -352,7 +352,7 @@ export function layerRegions(parts, { lineWidth = .42, layerHeight = .2, pixel =
     for (let id = 0; id < size; id++) if (out[id] > 0) stats.materialPixels++;
     regions.push({ index: k - 1, loops: contours(out, nx, nz, x0 + px / 2, z0 + px / 2, px, tolerance, lineWidth ** 2 / 4) });
   }
-  return { regions, bottom: lo[1], stats: { ...stats, pixel: px, layerHeight, lineWidth, layers: regions.length, grid: [nx, nz], runs: runStart.length } };
+  return { regions, bottom: lo[1], stats: { ...stats, pixel: px, layerHeight, lineWidth, layers: regions.findLastIndex(r => r.loops.length) + 1, grid: [nx, nz], runs: runStart.length } };
 }
 
 export function reconstructLayers(module, parts, config = {}) {

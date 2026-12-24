@@ -267,6 +267,7 @@ test('layered reconstruction keeps a cracked, partly inverted cube solid and in 
   cube.set(cube.slice(60, 63), 57); cube.set(box(20, 20, 20).slice(57, 60), 60); // Reverse one side triangle.
   const r = run([Float32Array.from([...cube, ...cube.slice(0, 9)])], layered); // And repeat a face.
   assert.equal(r.meshRepair.layered, true);
+  assert.equal(r.meshRepair.layers, 100);
   assert.equal(r.shells, 1);
   assert.ok(Math.abs(r.volume - 8000) < 20, `volume ${r.volume}`);
   const b = bounds([r.positions]);

@@ -162,6 +162,8 @@ worker.onmessage = ({ data }) => {
   result = data; checkError = null; updateView(); showChecks(); if (repairMode) frame();
 };
 worker.onerror = () => { workerFailed = true; result = null; showChecks('模型處理引擎無法啟動，請重新整理後再試。'); };
+// Layered reconstruction cannot run with these modes, and their controls are disabled while it is on.
+$('layered').addEventListener('input', () => { if ($('layered').checked) { repairMode = false; $('facade').checked = false; } });
 for (const id of ['layered', 'layer-height', 'line-width', 'unit', 'ratio', 'base-toggle', 'base-thickness', 'min-wall', 'overhang-angle', 'support-spacing', 'support-diameter', 'support-gap', 'auto-orient', 'facade', 'facade-depth', 'facade-opening', 'facade-step', 'mesh-repair', 'reconstruct', 'seal-gap', 'weld-tolerance', 'max-hole-size']) $(id).addEventListener('input', rebuild);
 document.querySelectorAll('[data-ratio]').forEach(b => b.onclick = () => { $('ratio').value = b.dataset.ratio; rebuild(); });
 document.querySelectorAll('[data-axis]').forEach(b => b.onclick = () => { rotation[Number(b.dataset.axis)] = (rotation[Number(b.dataset.axis)] + 90) % 360; rebuild(); });
