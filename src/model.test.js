@@ -286,11 +286,17 @@ test('layered reconstruction keeps gaps between balusters and rejects unsupporte
   const r = run([box(8, .4, 4), ...posts], layered);
   assert.ok(r.meshRepair.droppedPosts > 0 && r.meshRepair.droppedPosts < 9);
   const heights = new Set();
-  for (let i = 0; i < r.positions.length; i += 3) if (r.positions[i + 1] > 4) heights.add(Math.round(r.positions[i] * 2.5));
+  for (let i = 0; i < r.positions.length; i += 3) if (r.positions[i + 1] > 3.9) heights.add(Math.round(r.positions[i] * 2.5));
   assert.ok(heights.size > 3, 'several separate posts reach the top');
   assert.equal(r.shells, 1); // Every post stands on the plate.
   assert.throws(() => run([box(10, 10, 10)], { ...layered, repair: true }), /逐層重建/);
   assert.throws(() => run([box(10, 10, 10)], { ...layered, layerHeight: 0 }), /層高/);
+});
+test('layered reconstruction does not print the top face of a thin part as another layer', () => {
+  const height = parts => { const b = bounds([run(parts, layered).positions]); return b.max.y - b.min.y; };
+  assert.ok(Math.abs(height([box(5, .2, 5)]) - .2) < 1e-3); // Slab of one layer.
+  assert.ok(Math.abs(height([box(5, .2, 5), box(5, .2, 5, 0, .3)]) - .4) < 1e-3); // Two of them, stacked.
+  assert.ok(Math.abs(height([box(5, 1, .1)]) - 1) < 1e-3); // Thin wall.
 });
 test('layered base plate is a whole number of layers', () => {
   const r = run([box(10, 10, 10)], { ...layered, base: 1.5 });

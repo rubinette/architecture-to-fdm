@@ -9,7 +9,7 @@
 // 4. Each layer's outline is extruded by one layer height and the stack is united.
 const MAX_PIXELS = 5_000_000, MAX_LAYERS = 2000;
 const failure = message => new Error(`逐層重建未完成：${message} 原模型已保留。`);
-const FREE = 0, FLAT = 1, STEEP = 2; // Surface flags per pixel.
+const FREE = 0, FLAT = 1, STEEP = 2, TOP = 4; // Surface flags per pixel; TOP: the upper face of a part that ends at the layer's bottom.
 const UNKNOWN = 0, OUTSIDE = 1, INSIDE = 2;
 
 class Growable {
@@ -179,7 +179,7 @@ export function layerRegions(parts, { lineWidth = .42, layerHeight = .2, pixel =
     const bottom = y0 + k * layerHeight, top = bottom + layerHeight, mid = bottom + layerHeight / 2;
     for (const f of buckets[k]) {
       const t = f * 9, y1 = Math.min(p[t + 1], p[t + 4], p[t + 7]), y2 = Math.max(p[t + 1], p[t + 4], p[t + 7]), steep = Math.abs(normal[f * 3 + 1]) < .7;
-      const flag = !steep ? FLAT : y1 <= mid && y2 >= mid ? FLAT | STEEP : FLAT;
+      const flag = normal[f * 3 + 1] > .99 && y2 < bottom + 1e-4 ? TOP : !steep ? FLAT : y1 <= mid && y2 >= mid ? FLAT | STEEP : FLAT;
       const slope = y1 <= mid && y2 >= mid ? 1 - normal[f * 3 + 1] ** 2 : 0;
       for (let i = 0; i < 9; i++) A[i] = p[t + i];
       let n = 3;
@@ -284,7 +284,7 @@ export function layerRegions(parts, { lineWidth = .42, layerHeight = .2, pixel =
   const regions = [], stats = { droppedPosts: 0, thinPixels: 0, materialPixels: 0 };
   for (let k = 1; k < ny - 1; k++) {
     const { field, flag, core } = layer(k), below = layer(k - 1).core, above = layer(k + 1).core, over = layer(k + 1).flag, under = label(k - 1), out = field.slice();
-    const reach = 2, missing = new Uint8Array(size);
+    const reach = 2, missing = new Uint8Array(size), tops = [];
     let any = false;
     for (let id = pad * nx; id < size - pad * nx; id++) {
       if (!flag[id]) continue;
@@ -296,8 +296,16 @@ export function layerRegions(parts, { lineWidth = .42, layerHeight = .2, pixel =
       }
       if (near) continue;
       // A thin slat may straddle two layers; print it in the upper one only, so that gaps between slats stay open.
-      if (k > 1 && over[id] && under[id] === OUTSIDE) continue;
+      if (k > 1 && over[id] && over[id] !== TOP && under[id] === OUTSIDE) continue;
       missing[id] = 1; any = true;
+      if (flag[id] === TOP) tops.push(id);
+    }
+    // The upper face of a part printed in the layer below adds no material here. An open sheet that
+    // merely crosses such a part is kept whole.
+    if (tops.length) {
+      const mask = new Uint8Array(size);
+      for (const id of tops) mask[id] = 1;
+      for (const patch of patches(mask, tops, nx)) if (patch.filter(id => under[id] !== OUTSIDE).length * 2 > patch.length) for (const id of patch) missing[id] = 0;
     }
     if (any) {
       dropResidue(missing, core, nx, Math.ceil(lineWidth * 1.3 / px));
