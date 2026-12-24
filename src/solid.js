@@ -2,6 +2,7 @@ import { transform, validateParts, solidPositions } from './model.js';
 import { analyzePrintability } from './analysis.js';
 import { repairSolid, buildSupports } from './repair.js';
 import { exteriorOnly } from './facade.js';
+import { reconstructLayers } from './layered.js';
 import { repairMesh, reconstructMesh } from './mesh-repair.js';
 
 export function processModel(module, input, config) {
@@ -14,7 +15,13 @@ export function processModel(module, input, config) {
   try {
     const solids = [], failed = [];
     let meshRepair = null;
-    for (const p of parts) {
+    if (config.layered) {
+      if (config.facade || config.repair) throw new Error('逐層重建已處理薄牆與內部填實，請關閉外立面模式與自動修正；支撐請在切片軟體中產生。');
+      const { solid: built, ...details } = reconstructLayers(module, parts, config);
+      solids.push(keep(built));
+      meshRepair = { layered: true, repairedParts: parts.length, ...details };
+    }
+    for (const p of config.layered ? [] : parts) {
       const mesh = new module.Mesh({ numProp: 3, vertProperties: p, triVerts: Uint32Array.from({ length: p.length / 3 }, (_, i) => i) });
       mesh.merge();
       let m;
@@ -56,7 +63,12 @@ export function processModel(module, input, config) {
       changes ??= { notes: [] };
       changes.notes.unshift(facadeNote);
     }
-    if (config.base > 0) {
+    if (config.base > 0 && config.layered) {
+      // Whole layers, so that the slicer still cuts the model at the layers it was built for.
+      const box = solid.boundingBox(), height = Math.max(1, Math.round(config.base / config.layerHeight)) * config.layerHeight;
+      const plate = keep(module.Manifold.cube([box.max[0] - box.min[0] + 10, height, box.max[2] - box.min[2] + 10]));
+      solid = keep(module.Manifold.union([keep(solid.translate([0, height, 0])), keep(plate.translate([box.min[0] - 5, 0, box.min[2] - 5]))]));
+    } else if (config.base > 0) {
       const box = solid.boundingBox(), width = box.max[0] - box.min[0], depth = box.max[2] - box.min[2];
       const plate = keep(module.Manifold.cube([width + 10, config.base, depth + 10]));
       const placed = keep(plate.translate([box.min[0] - 5, 0, box.min[2] - 5]));

@@ -261,6 +261,51 @@ test('reconstruction seal width decides whether a wide opening stays hollow', ()
   assert.throws(() => run([cube], { maxHoleSize: 0, reconstruct: true, sealGap: -1 }), /封閉開口/);
 });
 
+const layered = { layered: true, layerHeight: .2, lineWidth: .42 };
+test('layered reconstruction keeps a cracked, partly inverted cube solid and in place', () => {
+  const cube = box(20, 20, 20);
+  cube.set(cube.slice(60, 63), 57); cube.set(box(20, 20, 20).slice(57, 60), 60); // Reverse one side triangle.
+  const r = run([Float32Array.from([...cube, ...cube.slice(0, 9)])], layered); // And repeat a face.
+  assert.equal(r.meshRepair.layered, true);
+  assert.equal(r.meshRepair.layers, 100);
+  assert.equal(r.shells, 1);
+  assert.ok(Math.abs(r.volume - 8000) < 20, `volume ${r.volume}`);
+  const b = bounds([r.positions]);
+  for (const v of [b.max.x, -b.min.x, b.max.z, -b.min.z]) assert.ok(Math.abs(v - 10) < .02, `side at ${v}`);
+  assert.ok(Math.abs(b.min.y) < 1e-4 && Math.abs(b.max.y - 20) < 1e-4, `y ${b.min.y}..${b.max.y}`);
+});
+test('layered reconstruction widens thin parts to one line and leaves printable walls alone', () => {
+  const width = r => { const b = bounds([r.positions]); return b.max.z - b.min.z; };
+  assert.ok(Math.abs(width(run([box(10, 5, .1)], layered)) - .42) < .08); // Thin wall.
+  assert.ok(Math.abs(width(run([box(10, 5, 1)], layered)) - 1) < .02); // Printable wall.
+  const sheet = Float32Array.from([-5, 0, 0, 5, 0, 0, 5, 5, 0, -5, 0, 0, 5, 5, 0, -5, 5, 0]); // One open, zero-thickness face.
+  const r = run([sheet], layered);
+  assert.ok(Math.abs(width(r) - .42) < .08 && r.volume > 10 * 5 * .3, `width ${width(r)} volume ${r.volume}`);
+});
+test('layered reconstruction keeps gaps between balusters and rejects unsupported combinations', () => {
+  const posts = Array.from({ length: 11 }, (_, i) => box(.1, 4, .1, -2.5 + i * .5, .4, 0));
+  const r = run([box(8, .4, 4), ...posts], layered);
+  assert.ok(r.meshRepair.droppedPosts > 0 && r.meshRepair.droppedPosts < 9);
+  const heights = new Set();
+  for (let i = 0; i < r.positions.length; i += 3) if (r.positions[i + 1] > 3.9) heights.add(Math.round(r.positions[i] * 2.5));
+  assert.ok(heights.size > 3, 'several separate posts reach the top');
+  assert.equal(r.shells, 1); // Every post stands on the plate.
+  assert.throws(() => run([box(10, 10, 10)], { ...layered, repair: true }), /逐層重建/);
+  assert.throws(() => run([box(10, 10, 10)], { ...layered, layerHeight: 0 }), /層高/);
+});
+test('layered reconstruction does not print the top face of a thin part as another layer', () => {
+  const height = parts => { const b = bounds([run(parts, layered).positions]); return b.max.y - b.min.y; };
+  assert.ok(Math.abs(height([box(5, .2, 5)]) - .2) < 1e-3); // Slab of one layer.
+  assert.ok(Math.abs(height([box(5, .2, 5), box(5, .2, 5, 0, .3)]) - .4) < 1e-3); // Two of them, stacked.
+  assert.ok(Math.abs(height([box(5, 1, .1)]) - 1) < 1e-3); // Thin wall.
+});
+test('layered base plate is a whole number of layers', () => {
+  const r = run([box(10, 10, 10)], { ...layered, base: 1.5 });
+  const b = bounds([r.positions]);
+  assert.equal(r.shells, 1);
+  assert.ok(Math.abs(b.max.y / .2 - Math.round(b.max.y / .2)) < 1e-3, `top ${b.max.y}`);
+});
+
 const realSTL = [new URL('../test.stl', import.meta.url), new URL('../test_modes/test.stl', import.meta.url)].find(existsSync) ?? new URL('../test.stl', import.meta.url);
 test('local test.stl imports, reconstructs and reimports without repair', { skip: !existsSync(realSTL) }, () => {
   const bytes = readFileSync(realSTL);
